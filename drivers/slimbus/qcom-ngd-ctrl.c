@@ -1853,6 +1853,9 @@ static int qcom_slim_ngd_ssr_pdr_notify(struct qcom_slim_ngd_ctrl *ctrl,
 	switch (action) {
 	case QCOM_SSR_BEFORE_SHUTDOWN:
 	case SERVREG_SERVICE_STATE_DOWN:
+		trace_rproc_qcom_event(dev_name(ctrl->dev),
+			"QCOM_SSR_BEFORE_SHUTDOWN", "slim_ngd_ssr_pdr-enter");
+		SLIM_INFO(ctrl, "SLIM SSR Before Shutdown\n");
 		if (ctrl->state != QCOM_SLIM_NGD_CTRL_DOWN) {
 			/* Make sure the last dma xfer is finished */
 			mutex_lock(&ctrl->suspend_resume_lock);
@@ -1875,6 +1878,11 @@ static int qcom_slim_ngd_ssr_pdr_notify(struct qcom_slim_ngd_ctrl *ctrl,
 			mutex_unlock(&ctrl->tx_lock);
 			mutex_unlock(&ctrl->suspend_resume_lock);
 		}
+
+		/* PDR must clean up everything as part of state down notification */
+		if (action == SERVREG_SERVICE_STATE_DOWN)
+			qcom_slim_ngd_down(ctrl);
+
 		break;
 	case QCOM_SSR_AFTER_POWERUP:
 	case SERVREG_SERVICE_STATE_UP:
@@ -1960,6 +1968,32 @@ static int of_qcom_slim_ngd_register(struct device *parent,
 
 	return -ENODEV;
 }
+
+static ssize_t debug_mask_show(struct device *device,
+				struct device_attribute *attr,
+				char *buf)
+{
+	struct platform_device *pdev = to_platform_device(device);
+	struct qcom_slim_ngd_ctrl *dev = platform_get_drvdata(pdev);
+
+	return scnprintf(buf, sizeof(int), "%u\n", dev->ipc_log_mask);
+}
+
+static ssize_t debug_mask_store(struct device *device,
+			struct device_attribute *attr,
+			const char *buf, size_t count)
+{
+	struct platform_device *pdev = to_platform_device(device);
+	struct qcom_slim_ngd_ctrl *dev = platform_get_drvdata(pdev);
+
+	dev->ipc_log_mask = buf[0] - '0';
+	if (dev->ipc_log_mask > DBG_LEV)
+		dev->ipc_log_mask = DBG_LEV;
+
+	return count;
+}
+
+static DEVICE_ATTR_RW(debug_mask);
 
 static void qcom_slim_ngd_unregister(struct qcom_slim_ngd_ctrl *ctrl)
 {
@@ -2154,6 +2188,7 @@ static int qcom_slim_ngd_ctrl_probe(struct platform_device *pdev)
 	ctrl->pdr = pdr_handle_alloc(slim_pd_status, ctrl);
 	if (IS_ERR(ctrl->pdr)) {
 		ret = PTR_ERR(ctrl->pdr);
+		dev_err(dev, "Failed to init PDR handle: %d\n", ret);
 		goto err_unregister_ssr;
 	}
 
@@ -2164,12 +2199,27 @@ static int qcom_slim_ngd_ctrl_probe(struct platform_device *pdev)
 		goto err_pdr_release;
 	}
 
-	return of_qcom_slim_ngd_register(dev, ctrl);
+	ret = of_qcom_slim_ngd_register(dev, ctrl);
+	if (ret) {
+		SLIM_ERR(ctrl, "qcom_slim_ngd_register failed ret:%d\n", ret);
+		goto err_pdr_release;
+	}
+
+	SLIM_INFO(ctrl, "NGD SB controller is up!\n");
+	return 0;
 
 err_pdr_release:
 	pdr_handle_release(ctrl->pdr);
 err_unregister_ssr:
 	qcom_unregister_ssr_notifier(ctrl->notifier, &ctrl->nb);
+
+remove_ipc_sysfs:
+	if (ctrl->ipc_slimbus_log)
+		ipc_log_context_destroy(ctrl->ipc_slimbus_log);
+
+	if (ctrl->sysfs_created)
+		sysfs_remove_file(&pdev->dev.kobj,
+				  &dev_attr_debug_mask.attr);
 
 	return ret;
 }
@@ -2178,9 +2228,13 @@ static int qcom_slim_ngd_ctrl_remove(struct platform_device *pdev)
 {
 	struct qcom_slim_ngd_ctrl *ctrl = platform_get_drvdata(pdev);
 
-	pdr_handle_release(ctrl->pdr);
-	qcom_unregister_ssr_notifier(ctrl->notifier, &ctrl->nb);
+	platform_driver_unregister(&qcom_slim_ngd_driver);
+	if (ctrl->sysfs_created)
+		sysfs_remove_file(&pdev->dev.kobj,
+				  &dev_attr_debug_mask.attr);
 
+	ipc_log_context_destroy(ctrl->ipc_slimbus_log);
+	ctrl->ipc_slimbus_log = NULL;
 	qcom_slim_ngd_unregister(ctrl);
 
 	return 0;
@@ -2191,6 +2245,9 @@ static int qcom_slim_ngd_remove(struct platform_device *pdev)
 	struct qcom_slim_ngd_ctrl *ctrl = platform_get_drvdata(pdev);
 
 	pm_runtime_disable(&pdev->dev);
+	pdr_handle_release(ctrl->pdr);
+	qcom_unregister_ssr_notifier(ctrl->notifier, &ctrl->nb);
+	slim_unregister_controller(&ctrl->ctrl);
 	qcom_slim_ngd_enable(ctrl, false);
 	qcom_slim_ngd_exit_dma(ctrl);
 	qcom_slim_ngd_qmi_svc_event_deinit(&ctrl->qmi);
