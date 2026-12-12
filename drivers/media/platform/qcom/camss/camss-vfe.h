@@ -114,12 +114,7 @@ struct vfe_hw_ops {
 	int (*vfe_enable)(struct vfe_line *line);
 	int (*vfe_halt)(struct vfe_device *vfe);
 	void (*violation_read)(struct vfe_device *vfe);
-	void (*vfe_wm_start)(struct vfe_device *vfe, u8 wm,
-			     struct vfe_line *line);
 	void (*vfe_wm_stop)(struct vfe_device *vfe, u8 wm);
-	void (*vfe_buf_done)(struct vfe_device *vfe, int port_id);
-	void (*vfe_wm_update)(struct vfe_device *vfe, u8 wm, u32 addr,
-			      struct vfe_line *line);
 };
 
 struct vfe_isr_ops {
@@ -220,25 +215,6 @@ int vfe_reset(struct vfe_device *vfe);
  * Return 0 on success or a negative error code otherwise
  */
 int vfe_disable(struct vfe_line *line);
-
-/*
- * vfe_pm_domain_off - Disable power domains specific to this VFE.
- * @vfe: VFE Device
- */
-void vfe_pm_domain_off(struct vfe_device *vfe);
-
-/*
- * vfe_pm_domain_on - Enable power domains specific to this VFE.
- * @vfe: VFE Device
- */
-int vfe_pm_domain_on(struct vfe_device *vfe);
-
-extern const struct camss_formats vfe_formats_rdi_8x16;
-extern const struct camss_formats vfe_formats_pix_8x16;
-extern const struct camss_formats vfe_formats_rdi_8x96;
-extern const struct camss_formats vfe_formats_pix_8x96;
-extern const struct camss_formats vfe_formats_rdi_845;
-extern const struct camss_formats vfe_formats_pix_845;
 
 extern const struct vfe_hw_ops vfe_ops_4_1;
 extern const struct vfe_hw_ops vfe_ops_4_7;

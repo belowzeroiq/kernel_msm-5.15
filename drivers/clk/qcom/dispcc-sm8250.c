@@ -1551,8 +1551,7 @@ static struct gdsc mdss_gdsc = {
 		.name = "mdss_gdsc",
 	},
 	.pwrsts = PWRSTS_OFF_ON,
-	.flags = 0,
-	.supply = "mmcx",
+	.flags = HW_CTRL,
 };
 
 static struct critical_clk_offset critical_clk_list[] = {
