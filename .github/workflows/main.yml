@@ -115,7 +115,7 @@ jobs:
         working-directory: ./${{ env.kernelDir }}/${{ env.kernelName }}
         run: |
           # Define the config file path
-          CONFIG_FILE="arch/arm64/configs/${{ env.DEFCONFIG_NAME }}"
+          CONFIG_FILE="arch/arm64/configs/vendor/${{ env.DEFCONFIG_NAME }}"
           
           # Set localversion
           if [ -n "${{ github.event.inputs.localVersion }}" ]; then
