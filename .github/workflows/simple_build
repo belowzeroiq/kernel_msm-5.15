@@ -1,0 +1,71 @@
+name: "Build Kernel"
+
+on:
+  workflow_dispatch:
+    inputs:
+      kernelSourceURL:
+        description: "Kernel source URL"
+        required: true
+        type: string
+        default: "https://github.com/topnotchfreaks/kernel_msm-5.15"
+      kernelBranch:
+        description: "Kernel branch"
+        required: true
+        type: string
+        default: "codelinaro"
+      defconfig:
+        description: "Defconfig name (e.g. gki_defconfig)"
+        required: true
+        type: string
+        default: "gki_defconfig"
+      toolchain:
+        description: "Compiler"
+        required: true
+        type: choice
+        default: "clang"
+        options:
+          - "clang"
+          - "gcc"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      KERNEL_URL: ${{ inputs.kernelSourceURL }}
+      KERNEL_BRANCH: ${{ inputs.kernelBranch }}
+      DEFCONFIG: vendor/${{ inputs.defconfig }}
+      TOOLCHAIN: ${{ inputs.toolchain }}
+
+    steps:
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends \
+            build-essential bc bison flex cpio git libelf-dev libssl-dev python3 \
+            clang lld llvm gcc-aarch64-linux-gnu gcc-arm-linux-gnueabi
+
+      - name: Clone kernel source
+        run: git clone --depth=1 --branch "$KERNEL_BRANCH" "$KERNEL_URL" kernel
+
+      - name: Build
+        working-directory: kernel
+        run: |
+          if [ "$TOOLCHAIN" = "clang" ]; then
+            ARGS="ARCH=arm64 LLVM=1 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- O=out"
+          else
+            ARGS="ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu- CROSS_COMPILE_COMPAT=arm-linux-gnueabi- O=out"
+            # LTO/CFI/SCS are Clang-only
+            make -j"$(nproc)" $ARGS "$DEFCONFIG"
+            scripts/config --file out/.config -e LTO_NONE -d LTO_CLANG_THIN -d LTO_CLANG_FULL -d CFI_CLANG -d SHADOW_CALL_STACK
+            make -j"$(nproc)" $ARGS olddefconfig
+          fi
+
+          [ "$TOOLCHAIN" = "clang" ] && make -j"$(nproc)" $ARGS "$DEFCONFIG"
+          make -j"$(nproc)" $ARGS Image
+
+      - name: Upload kernel
+        uses: actions/upload-artifact@v4
+        with:
+          name: kernel-Image
+          path: kernel/out/arch/arm64/boot/Image
+          retention-days: 3
