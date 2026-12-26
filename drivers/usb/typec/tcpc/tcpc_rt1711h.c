@@ -1313,6 +1313,10 @@ static int rt1711_set_bist_test_mode(struct tcpc_device *tcpc, bool en)
 }
 #endif /* CONFIG_USB_POWER_DELIVERY */
 
+#ifdef CONFIG_TYPEC_SC2150A
+static int rt1711_get_chip_id(struct tcpc_device *tcpc, uint32_t *chip_id);
+#endif /* CONFIG_TYPEC_SC2150A */
+
 static struct tcpc_ops rt1711_tcpc_ops = {
 	.init = rt1711_tcpc_init,
 	.alert_status_clear = rt1711_alert_status_clear,
