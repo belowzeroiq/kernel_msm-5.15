@@ -1203,17 +1203,6 @@ static int rt1711_set_rx_enable(struct tcpc_device *tcpc, uint8_t enable)
 	return ret;
 }
 
-#ifdef CONFIG_TYPEC_SC2150A
-static int rt1711_get_chip_id(struct tcpc_device *tcpc, uint32_t *chip_id)
-{
-	struct rt1711_chip *chip = tcpc_get_dev_data(tcpc);
-
-	*chip_id = chip->chip_id;
-
-	return 0;
-}
-#endif /* CONFIG_TYPEC_SC2150A */
-
 static int rt1711_get_message(struct tcpc_device *tcpc, uint32_t *payload,
 			uint16_t *msg_head, enum tcpm_transmit_type *frame_type)
 {
@@ -1314,7 +1303,14 @@ static int rt1711_set_bist_test_mode(struct tcpc_device *tcpc, bool en)
 #endif /* CONFIG_USB_POWER_DELIVERY */
 
 #ifdef CONFIG_TYPEC_SC2150A
-static int rt1711_get_chip_id(struct tcpc_device *tcpc, uint32_t *chip_id);
+static int rt1711_get_chip_id(struct tcpc_device *tcpc, uint32_t *chip_id)
+{
+	struct rt1711_chip *chip = tcpc_get_dev_data(tcpc);
+
+	*chip_id = chip->chip_id;
+
+	return 0;
+}
 #endif /* CONFIG_TYPEC_SC2150A */
 
 static struct tcpc_ops rt1711_tcpc_ops = {
