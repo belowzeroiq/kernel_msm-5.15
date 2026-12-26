@@ -341,14 +341,21 @@ static int bq2589x_set_otg_current(struct bq2589x *bq, int curr)
 	return bq2589x_update_bits(bq, BQ2589X_REG_0A, BQ2589X_BOOST_LIM_MASK, temp << BQ2589X_BOOST_LIM_SHIFT);
 }
 
+static bool bypass_enabled;
+
 static int bq2589x_enable_charger(struct bq2589x *bq)
 {
 	int ret;
 	u8 val = BQ2589X_CHG_ENABLE << BQ2589X_CHG_CONFIG_SHIFT;
 
+	/* Bypass wins over every path that re-enables charging */
+	if (READ_ONCE(bypass_enabled))
+		val = BQ2589X_CHG_DISABLE << BQ2589X_CHG_CONFIG_SHIFT;
+
 	ret = bq2589x_update_bits(bq, BQ2589X_REG_03, BQ2589X_CHG_CONFIG_MASK, val);
 	if (ret == 0)
-		bq->status |= BQ2589X_STATUS_CHARGE_ENABLE;
+		if (!READ_ONCE(bypass_enabled))
+			bq->status |= BQ2589X_STATUS_CHARGE_ENABLE;
 
 	return ret;
 }
@@ -1044,6 +1051,27 @@ int main_set_charge_enable(bool en)
 	return ret;
 }
 EXPORT_SYMBOL_GPL(main_set_charge_enable);
+
+int main_set_bypass(bool en)
+{
+	if (!g_bq)
+		return -ENODEV;
+
+	WRITE_ONCE(bypass_enabled, en);
+
+	/* leaving bypass must not override full/thermal CHG_DISABLE votes */
+	if (en || get_effective_result(g_bq->chg_dis_votable) == 1)
+		return bq2589x_disable_charger(g_bq);
+
+	return bq2589x_enable_charger(g_bq);
+}
+EXPORT_SYMBOL_GPL(main_set_bypass);
+
+bool main_get_bypass(void)
+{
+	return READ_ONCE(bypass_enabled);
+}
+EXPORT_SYMBOL_GPL(main_get_bypass);
 
 int main_set_charge_current(int curr)
 {

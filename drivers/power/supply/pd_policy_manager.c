@@ -498,6 +498,8 @@ static int pd_get_batt_current_thermal_level(struct usbpd_pm *pdpm, int *level)
 	return rc;
 }
 
+extern bool main_get_bypass(void);
+
 /* determine whether to disable cp according to jeita status */
 static bool pd_disable_cp_by_jeita_status(struct usbpd_pm *pdpm)
 {
@@ -505,6 +507,10 @@ static bool pd_disable_cp_by_jeita_status(struct usbpd_pm *pdpm)
 	int batt_temp = 0, input_suspend = 0;
 	int rc, bat_constant_voltage;
 	int warm_thres, cool_thres;
+
+	/* the charge pump feeds the battery directly, so keep it off */
+	if (main_get_bypass())
+		return true;
 
 	if (!pdpm->sw_psy)
 		return false;
