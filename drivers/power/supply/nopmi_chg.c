@@ -412,6 +412,40 @@ static ssize_t input_suspend_store(struct class *c,
 }
 static CLASS_ATTR_RW(input_suspend);
 
+extern int main_set_bypass(bool en);
+extern bool main_get_bypass(void);
+
+static ssize_t bypass_charging_show(struct class *c,
+				struct class_attribute *attr, char *buf)
+{
+	return scnprintf(buf, PAGE_SIZE, "%d\n", main_get_bypass());
+}
+
+static ssize_t bypass_charging_store(struct class *c,
+				struct class_attribute *attr,
+				const char *buf, size_t count)
+{
+	struct power_supply *psy;
+	bool en;
+	int rc;
+
+	if (kstrtobool(buf, &en))
+		return -EINVAL;
+
+	rc = main_set_bypass(en);
+	if (rc < 0)
+		return rc;
+
+	psy = power_supply_get_by_name("battery");
+	if (psy) {
+		power_supply_changed(psy);
+		power_supply_put(psy);
+	}
+
+	return count;
+}
+static CLASS_ATTR_RW(bypass_charging);
+
 static ssize_t thermal_level_show(struct class *c,
 				struct class_attribute *attr, char *buf)
 {
@@ -729,6 +763,7 @@ static struct attribute *battery_class_attrs[] = {
 	&class_attr_resistance_id.attr,
 	&class_attr_cp_bus_current.attr,
 	&class_attr_input_suspend.attr,
+	&class_attr_bypass_charging.attr,
 	&class_attr_quick_charge_type.attr,
 	&class_attr_mtbf_current.attr,
 	//&class_attr_resistance.attr,
@@ -1249,6 +1284,8 @@ static int nopmi_batt_get_prop_internal(struct power_supply *psy,
 			pval->intval = POWER_SUPPLY_STATUS_FULL;
 		else if (nopmi_chg->input_suspend)
 			pval->intval = POWER_SUPPLY_STATUS_DISCHARGING;
+		else if (main_get_bypass() && nopmi_chg->real_type > 0)
+			pval->intval = POWER_SUPPLY_STATUS_NOT_CHARGING;
 		else if (((pval->intval == POWER_SUPPLY_STATUS_DISCHARGING) ||
 			(pval->intval == POWER_SUPPLY_STATUS_NOT_CHARGING)) &&
 			(nopmi_chg->real_type > 0))
