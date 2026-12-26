@@ -921,7 +921,6 @@ static void ax88179_rx_fixup
 	u8 *rx_data;
 	u32 const actual_length = desc->urb->actual_length;
 	u32 rx_hdr = 0, pkt_hdr = 0, pkt_hdr_curr = 0, hdr_off = 0;
-	u32 aa = 0;
 	int pkt_cnt = 0;
 	struct napi_struct *napi = &axdev->napi;
 	struct net_device *netdev = axdev->netdev;
